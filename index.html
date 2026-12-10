@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NZ Roadtrip 2027 🇳🇿</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    #map { height: 340px; width: 100%; border-radius: 1rem; z-index: 10; background: #e0f2fe; }
+    .custom-marker {
+      background: #065f46; color: white; border: 2px solid white; border-radius: 9999px;
+      font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .custom-marker.ferry { background: #0369a1; }
+    .custom-marker.easter { background: #b45309; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 pb-24">
+
+  <!-- TOP BAR -->
+  <header class="sticky top-0 z-30 bg-emerald-900 text-white shadow-md">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-lg tracking-tight">NZ Roadtrip 2027</h1>
+          <span id="sync-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">Connessione...</span>
+        </div>
+        <p class="text-xs text-emerald-200">4 – 31 Marzo • Francesca, Ferdinando, Davide & Lisa</p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- SELETTORE UTENTE -->
+        <select id="user-select" class="bg-emerald-800 text-white text-xs font-medium rounded-lg px-2.5 py-1.5 border border-emerald-700 focus:outline-none">
+          <option value="Francesca">🇮🇹 Francesca</option>
+          <option value="Ferdinando">🇮🇹 Ferdinando</option>
+          <option value="Davide">🇮🇹 Davide</option>
+          <option value="Lisa">🇳🇿 Lisa</option>
+        </select>
+
+        <!-- TASTO CAMBIO LINGUA IT / NZ -->
+        <button id="lang-toggle" onclick="toggleLanguage()" class="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold border border-white/20" title="Cambia lingua / Switch language">
+          <span id="lang-flag" class="text-base leading-none">🇮🇹</span>
+          <span id="lang-code">IT</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENUTO PRINCIPALE -->
+  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- TAB 1: ITINERARIO & MAPPA -->
+    <section id="tab-itinerary" class="space-y-4">
+      <!-- MAPPA -->
+      <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-2 px-1">
+          <h2 class="font-bold text-sm text-emerald-950 flex items-center gap-1.5">
+            <span>🗺️</span> <span data-i18n="mapTitle">Mappa del Percorso (Isola Nord & Sud)</span>
+          </h2>
+          <button onclick="fitMapBounds()" class="text-xs font-semibold text-emerald-700 hover:underline" data-i18n="recenterMap">Centra mappa</button>
+        </div>
+        <div id="map"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-2 px-1 text-[11px] text-slate-500">
+          <span data-i18n="mapHint">Tocca un numero sulla mappa per vedere il giorno.</span>
+          <div class="flex items-center gap-3">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-800 inline-block"></span> <span data-i18n="legendStop">Tappa</span></span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-700 inline-block"></span> <span data-i18n="legendFerry">Traghetto</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RICERCA & NUOVO GIORNO -->
+      <div class="flex items-center justify-between gap-2">
+        <input id="search-days" type="text" oninput="renderItinerary()" placeholder="Cerca tappa, città o nota..." class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        <button onclick="openDayModal()" class="shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm px-4 py-2 rounded-xl shadow-sm flex items-center gap-1">
+          <span>+</span> <span data-i18n="addDay">Giorno</span>
+        </button>
+      </div>
+
+      <!-- LISTA GIORNI -->
+      <div id="itinerary-list" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 2: CONSIGLI DI LISA & NOTE -->
+    <section id="tab-tips" class="hidden space-y-4">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+        <h2 class="font-bold text-base text-emerald-950" data-i18n="addTipTitle">Aggiungi un consiglio o una nota</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <select id="tip-category" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            <option value="food">🍽️ Cibo & Caffè / Food</option>
+            <option value="scenic">📸 Deviazione / Scenic Stop</option>
+            <option value="ferry">⛴️ Traghetti & Strade / Logistics</option>
+            <option value="easter">🐣 Piano Pasqua / Easter Plan</option>
+          </select>
+          <input id="tip-place" type="text" placeholder="Luogo (es. Rotorua, Napier...)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+          <button onclick="addTip()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm px-4 py-2 rounded-xl" data-i18n="saveBtn">Salva</button>
+        </div>
+        <textarea id="tip-text" rows="2" placeholder="Scrivi qui un consiglio locale, un ristorante da prenotare o un promemoria..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"></textarea>
+      </div>
+      <div id="tips-list" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: SPESE CONDIVISE -->
+    <section id="tab-expenses" class="hidden space-y-4">
+      <div class="bg-gradient-to-br from-emerald-900 to-teal-800 text-white p-4 rounded-2xl shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs text-emerald-200 uppercase font-semibold" data-i18n="totalSpent">Totale Speso</p>
+            <p id="total-nzd" class="text-2xl font-bold mt-0.5">0.00 NZD</p>
+            <p id="total-eur" class="text-xs text-emerald-200">≈ 0.00 EUR (1 NZD ≈ 0.55 EUR)</p>
+          </div>
+          <div class="text-right">
+            <p class="text-xs text-emerald-200 uppercase font-semibold" data-i18n="perPerson">Quota a testa (÷4)</p>
+            <p id="per-person-nzd" class="text-lg font-bold mt-0.5">0.00 NZD</p>
+          </div>
+        </div>
+        <div id="settlements-box" class="mt-3 pt-3 border-t border-white/15 text-xs space-y-1"></div>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+        <h2 class="font-bold text-sm text-emerald-950" data-i18n="newExpense">Nuova Spesa (in NZD)</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <input id="exp-desc" type="text" placeholder="Es. Benzina, Traghetto..." class="col-span-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+          <input id="exp-amount" type="number" step="0.01" placeholder="Importo NZD" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+          <select id="exp-payer" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            <option value="Francesca">Pagato: Francesca</option>
+            <option value="Ferdinando">Pagato: Ferdinando</option>
+            <option value="Davide">Pagato: Davide</option>
+            <option value="Lisa">Pagato: Lisa</option>
+          </select>
+        </div>
+        <button onclick="addExpense()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm py-2 rounded-xl" data-i18n="addExpenseBtn">+ Aggiungi Spesa</button>
+      </div>
+
+      <div id="expenses-list" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB 4: CHECKLIST -->
+    <section id="tab-checklist" class="hidden space-y-4">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex gap-2">
+        <input id="check-text" type="text" placeholder="Nuovo elemento (es. Patente internazionale, Adattatore...)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+        <select id="check-assignee" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-sm">
+          <option value="Tutti">Tutti / All</option>
+          <option value="Francesca">Francesca</option>
+          <option value="Ferdinando">Ferdinando</option>
+          <option value="Davide">Davide</option>
+          <option value="Lisa">Lisa</option>
+        </select>
+        <button onclick="addCheckItem()" class="bg-emerald-700 text-white font-semibold text-sm px-4 py-2 rounded-xl">+</button>
+      </div>
+      <div id="checklist-items" class="space-y-2"></div>
+    </section>
+
+  </main>
+
+  <!-- BARRA DI NAVIGAZIONE IN BASSO -->
+  <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30">
+    <div class="max-w-3xl mx-auto grid grid-cols-4 text-center py-2">
+      <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn text-emerald-700 font-bold flex flex-col items-center text-xs gap-0.5">
+        <span class="text-lg">🚐</span><span data-i18n="tabItinerary">Itinerario</span>
+      </button>
+      <button onclick="switchTab('tips')" id="nav-tips" class="nav-btn text-slate-400 font-medium flex flex-col items-center text-xs gap-0.5">
+        <span class="text-lg">🥝</span><span data-i18n="tabTips">Consigli Lisa</span>
+      </button>
+      <button onclick="switchTab('expenses')" id="nav-expenses" class="nav-btn text-slate-400 font-medium flex flex-col items-center text-xs gap-0.5">
+        <span class="text-lg">💳</span><span data-i18n="tabExpenses">Spese</span>
+      </button>
+      <button onclick="switchTab('checklist')" id="nav-checklist" class="nav-btn text-slate-400 font-medium flex flex-col items-center text-xs gap-0.5">
+        <span class="text-lg">🎒</span><span data-i18n="tabChecklist">Checklist</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- FINESTRA MODIFICA / AGGIUNGI TAPPA -->
+  <div id="day-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <h3 id="modal-title" class="font-bold text-lg text-emerald-950" data-i18n="editDayTitle">Modifica Tappa</h3>
+        <button onclick="closeDayModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
+      </div>
+      <input type="hidden" id="edit-id" />
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs font-semibold text-slate-500" data-i18n="fieldDate">Data (es. 12 Mar - Ven)</label>
+          <input id="edit-date" type="text" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm mt-1" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-500" data-i18n="fieldType">Tipo Tappa</label>
+          <select id="edit-type" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm mt-1">
+            <option value="drive">🚗 Roadtrip / Tappa</option>
+            <option value="ferry">⛴️ Traghetto / Ferry</option>
+            <option value="easter">🐣 Pasqua / Easter</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold text-slate-500" data-i18n="fieldRoute">Percorso / Titolo (es. Rotorua → Wellington)</label>
+        <input id="edit-title" type="text" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm mt-1" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs font-semibold text-slate-500" data-i18n="fieldLocation">Località Mappa (es. Rotorua)</label>
+          <input id="edit-location" type="text" onchange="autoFillCoords()" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm mt-1" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-500" data-i18n="fieldAccommodation">Alloggio / Hotel</label>
+          <input id="edit-accommodation" type="text" placeholder="Nome hotel o Airbnb..." class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm mt-1" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs font-semibold text-slate-500">Latitudine (auto)</label>
+          <input id="edit-lat" type="number" step="0.0001" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs mt-1" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-500">Longitudine (auto)</label>
+          <input id="edit-lng" type="number" step="0.0001" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs mt-1" />
+        </div>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold text-slate-500" data-i18n="fieldNotes">Orari, Check-in & Note</label>
+        <textarea id="edit-notes" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm mt-1"></textarea>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button onclick="saveDay()" class="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm" data-i18n="saveChanges">Salva Modifiche</button>
+        <button id="delete-day-btn" onclick="deleteCurrentDay()" class="bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold px-4 py-2.5 rounded-xl text-sm" data-i18n="deleteBtn">Elimina</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGICA FIREBASE & APP -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCHWfNeMaUz3jJpP-n__bnQR6pNb38e0-A",
+      authDomain: "nz-roadtrip-2027.firebaseapp.com",
+      projectId: "nz-roadtrip-2027",
+      storageBucket: "nz-roadtrip-2027.firebasestorage.app",
+      messagingSenderId: "949220635189",
+      appId: "1:949220635189:web:03bc47992bd22d7b92f77c",
+      measurementId: "G-G46ZK9NXJG"
+    };
+
+    const NZ_COORDS = {
+      "auckland": [-36.8485, 174.7633],
+      "mangawhai": [-36.1269, 174.5750],
+      "rotorua": [-38.1368, 176.2497],
+      "taupo": [-38.6857, 176.0702],
+      "wellington": [-41.2865, 174.7762],
+      "picton": [-41.2924, 174.0019],
+      "nelson": [-41.2706, 173.2840],
+      "abel tasman": [-40.9142, 173.0040],
+      "punakaiki": [-42.1144, 171.3358],
+      "franz josef": [-43.3892, 170.1819],
+      "franz joseph": [-43.3892, 170.1819],
+      "wanaka": [-44.7032, 169.1321],
+      "queenstown": [-45.0312, 168.6626],
+      "milford sound": [-44.6414, 167.8974],
+      "te anau": [-45.4145, 167.7181],
+      "curio bay": [-46.6625, 169.1014],
+      "the catlins": [-46.4833, 169.4667],
+      "dunedin": [-45.8788, 170.5028],
+      "oamaru": [-45.0976, 170.9709],
+      "mount cook": [-43.7340, 170.0964],
+      "lake tekapo": [-44.0047, 170.4771],
+      "christchurch": [-43.5321, 172.6362],
+      "kaikoura": [-42.4008, 173.6814],
+      "blenheim": [-41.5134, 173.9612],
+      "napier": [-39.4928, 176.9120],
+      "coromandel": [-36.7578, 175.4963],
+      "bay of islands": [-35.2287, 174.0919]
+    };
+
+    const INITIAL_DAYS = [
+      { id: "d04", date: "4 Mar - Thu / Gio", title: "Arrivo / Mangawhai", location: "Mangawhai", lat: -36.1269, lng: 174.5750, type: "drive", accommodation: "Casa Lisa / Mangawhai", notes: "Arrivo in Nuova Zelanda e relax a Mangawhai.", done: false },
+      { id: "d05", date: "5 Mar - Fri / Ven", title: "Mangawhai", location: "Mangawhai", lat: -36.1269, lng: 174.5750, type: "drive", accommodation: "Mangawhai", notes: "Spiagge e ambientamento fuso orario.", done: false },
+      { id: "d06", date: "6 Mar - Sat / Sab", title: "Mangawhai", location: "Mangawhai", lat: -36.1269, lng: 174.5750, type: "drive", accommodation: "Mangawhai", notes: "Mercato locale del sabato e costa.", done: false },
+      { id: "d07", date: "7 Mar - Sun / Dom", title: "Mangawhai", location: "Mangawhai", lat: -36.1269, lng: 174.5750, type: "drive", accommodation: "Mangawhai", notes: "Giornata tranquilla con Lisa.", done: false },
+      { id: "d08", date: "8 Mar - Mon / Lun", title: "Mangawhai", location: "Mangawhai", lat: -36.1269, lng: 174.5750, type: "drive", accommodation: "Mangawhai", notes: "Preparazione partenza verso sud.", done: false },
+      { id: "d09", date: "9 Mar - Tue / Mar", title: "Mangawhai → Rotorua", location: "Rotorua", lat: -38.1368, lng: 176.2497, type: "drive", accommodation: "", notes: "Geotermia, geyser e cultura Māori.", done: false },
+      { id: "d10", date: "10 Mar - Wed / Mer", title: "Rotorua → Wellington", location: "Wellington", lat: -41.2865, lng: 174.7762, type: "drive", accommodation: "", notes: "Tappa di trasferimento verso la capitale (passando per Lake Taupō).", done: false },
+      { id: "d11", date: "11 Mar - Thu / Gio", title: "Wellington", location: "Wellington", lat: -41.2865, lng: 174.7762, type: "drive", accommodation: "", notes: "Museo Te Papa, Cable Car e waterfront.", done: false },
+      { id: "d12", date: "12 Mar - Fri / Ven", title: "Ferry Wellington → Picton", location: "Picton", lat: -41.2924, lng: 174.0019, type: "ferry", accommodation: "", notes: "⚠️ CHECK-IN ENTRO LE 12:30 PM! Traversata dello Stretto di Cook verso l'Isola del Sud.", done: false },
+      { id: "d13", date: "13 Mar - Sat / Sab", title: "Picton → Nelson", location: "Nelson", lat: -41.2706, lng: 173.2840, type: "drive", accommodation: "", notes: "Sole, arte e porte dell'Abel Tasman.", done: false },
+      { id: "d14", date: "14 Mar - Sun / Dom", title: "Nelson → Franz Josef", location: "Franz Josef", lat: -43.3892, lng: 170.1819, type: "drive", accommodation: "", notes: "Lunga guida lungo la spettacolare West Coast (Punakaiki Pancake Rocks).", done: false },
+      { id: "d15", date: "15 Mar - Mon / Lun", title: "Franz Josef → Queenstown", location: "Queenstown", lat: -45.0312, lng: 168.6626, type: "drive", accommodation: "", notes: "Passo di Haast, Wānaka e arrivo a Queenstown.", done: false },
+      { id: "d16", date: "16 Mar - Tue / Mar", title: "Queenstown", location: "Queenstown", lat: -45.0312, lng: 168.6626, type: "drive", accommodation: "", notes: "Giornata intera a Queenstown (Skyline Gondola, Arrowtown, Fergburger).", done: false },
+      { id: "d17", date: "17 Mar - Wed / Mer", title: "Milford Sound → Curio Bay (The Catlins)", location: "Milford Sound", lat: -44.6414, lng: 167.8974, type: "drive", accommodation: "", notes: "Crociera nei fiordi a Milford Sound e discesa verso Curio Bay.", done: false },
+      { id: "d18", date: "18 Mar - Thu / Gio", title: "The Catlins → Dunedin", location: "Dunedin", lat: -45.8788, lng: 170.5028, type: "drive", accommodation: "", notes: "Nugget Point, cascate delle Catlins e arrivo a Dunedin.", done: false },
+      { id: "d19", date: "19 Mar - Fri / Ven", title: "Dunedin → Oamaru", location: "Oamaru", lat: -45.0976, lng: 170.9709, type: "drive", accommodation: "", notes: "Moeraki Boulders lungo la strada e pinguini blu a Oamaru.", done: false },
+      { id: "d20", date: "20 Mar - Sat / Sab", title: "Oamaru → Lake Tekapo", location: "Lake Tekapo", lat: -44.0047, lng: 170.4771, type: "drive", accommodation: "", notes: "Acque turchesi, Church of the Good Shepherd e osservazione stelle.", done: false },
+      { id: "d21", date: "21 Mar - Sun / Dom", title: "Lake Tekapo → Christchurch", location: "Christchurch", lat: -43.5321, lng: 172.6362, type: "drive", accommodation: "", notes: "Attraverso le Canterbury Plains fino a Christchurch.", done: false },
+      { id: "d22", date: "22 Mar - Mon / Lun", title: "Christchurch → Blenheim", location: "Blenheim", lat: -41.5134, lng: 173.9612, type: "drive", accommodation: "", notes: "Costa di Kaikōura (foche/balene) e vigneti di Marlborough.", done: false },
+      { id: "d23", date: "23 Mar - Tue / Mar", title: "Ferry Picton → Wellington", location: "Wellington", lat: -41.2865, lng: 174.7762, type: "ferry", accommodation: "", notes: "⚠️ CHECK-IN ENTRO LE 8:30 AM a Picton! Rientro sull'Isola del Nord.", done: false },
+      { id: "d24", date: "24 Mar - Wed / Mer", title: "Wellington → Napier", location: "Napier", lat: -39.4928, lng: 176.9120, type: "drive", accommodation: "", notes: "Regione vinicola di Hawke's Bay e architettura Art Déco.", done: false },
+      { id: "d25", date: "25 Mar - Thu / Gio", title: "Napier", location: "Napier", lat: -39.4928, lng: 176.9120, type: "drive", accommodation: "", notes: "Degustazione vini e relax a Napier.", done: false },
+      { id: "d26", date: "26 Mar - Fri / Ven", title: "EASTER / Pasqua (Venerdì Santo)", location: "Napier", lat: -39.4928, lng: 176.9120, type: "easter", accommodation: "", notes: "Weekend di Pasqua (26-29 Mar) — Meta da decidere insieme!", done: false },
+      { id: "d27", date: "27 Mar - Sat / Sab", title: "EASTER / Sabato Santo", location: "Napier", lat: -39.4928, lng: 176.9120, type: "easter", accommodation: "", notes: "Weekend di Pasqua — Tappa aperta.", done: false },
+      { id: "d28", date: "28 Mar - Sun / Dom", title: "EASTER / Domenica di Pasqua", location: "Mangawhai", lat: -36.1269, lng: 174.5750, type: "easter", accommodation: "", notes: "Pasqua in famiglia!", done: false },
+      { id: "d29", date: "29 Mar - Mon / Lun", title: "EASTER / Lunedì dell'Angelo", location: "Mangawhai", lat: -36.1269, lng: 174.5750, type: "easter", accommodation: "", notes: "Ultimo giorno del ponte di Pasqua.", done: false },
+      { id: "d30", date: "30 Mar - Tue / Mar", title: "Verso Auckland / Ultime visite", location: "Auckland", lat: -36.8485, lng: 174.7633, type: "drive", accommodation: "", notes: "Preparazione valigie e ultimi acquisti.", done: false },
+      { id: "d31", date: "31 Mar - Wed / Mer", title: "Fine Roadtrip / Partenza", location: "Auckland", lat: -36.8485, lng: 174.7633, type: "drive", accommodation: "", notes: "Saluti a Lisa e rientro in Italia.", done: false }
+    ];
+
+    const INITIAL_TIPS = [
+      { id: "t1", author: "Lisa", category: "ferry", place: "Wellington / Picton", text: "Ricordatevi che i traghetti Interislander/Bluebridge richiedono il check-in almeno 1 ora prima con l'auto (12:30 all'andata, 8:30 al ritorno)." },
+      { id: "t2", author: "Lisa", category: "food", place: "Queenstown", text: "Prendete Fergburger ordinando prima al telefono per saltare la fila!" }
+    ];
+
+    const INITIAL_CHECKLIST = [
+      { id: "c1", text: "NZeTA (visto elettronico Nuova Zelanda)", assignee: "Tutti", done: false },
+      { id: "c2", text: "Patente internazionale + patente italiana originale", assignee: "Davide", done: false },
+      { id: "c3", text: "Adattatore presa elettrica tipo I (Australia/NZ)", assignee: "Francesca", done: false },
+      { id: "c4", text: "Giacca antipioggia e strati per Milford Sound", assignee: "Tutti", done: false }
+    ];
+
+    let appState = { days: INITIAL_DAYS, tips: INITIAL_TIPS, expenses: [], checklist: INITIAL_CHECKLIST };
+    let currentLang = localStorage.getItem("nz_lang") || "it";
+    let currentUser = localStorage.getItem("nz_user") || "Francesca";
+    let db = null;
+    let tripDocRef = null;
+    let map = null;
+    let mapLayerGroup = null;
+
+    const I18N = {
+      it: {
+        mapTitle: "Mappa del Percorso (Isola Nord & Sud)",
+        recenterMap: "Centra mappa",
+        mapHint: "Tocca un numero sulla mappa per vedere il giorno.",
+        legendStop: "Tappa",
+        legendFerry: "Traghetto",
+        addDay: "Giorno",
+        addTipTitle: "Aggiungi un consiglio o una nota",
+        saveBtn: "Salva",
+        totalSpent: "Totale Speso",
+        perPerson: "Quota a testa (÷4)",
+        newExpense: "Nuova Spesa (in NZD)",
+        addExpenseBtn: "+ Aggiungi Spesa",
+        tabItinerary: "Itinerario",
+        tabTips: "Consigli Lisa",
+        tabExpenses: "Spese",
+        tabChecklist: "Checklist",
+        editDayTitle: "Modifica Tappa",
+        newDayTitle: "Nuova Tappa",
+        fieldDate: "Data (es. 12 Mar - Ven)",
+        fieldType: "Tipo Tappa",
+        fieldRoute: "Percorso / Titolo",
+        fieldLocation: "Località Mappa",
+        fieldAccommodation: "Alloggio / Hotel",
+        fieldNotes: "Orari, Check-in & Note",
+        saveChanges: "Salva Modifiche",
+        deleteBtn: "Elimina",
+        editBtn: "Modifica",
+        mapsBtn: "Maps",
+        localTip: "Consiglio Locale",
+        paidBy: "Pagato da",
+        settled: "Tutti i conti sono in pari!",
+        owes: "deve dare",
+        to: "a",
+        searchPlaceholder: "Cerca tappa, città o nota..."
+      },
+      en: {
+        mapTitle: "Route Map (North & South Island)",
+        recenterMap: "Reset zoom",
+        mapHint: "Tap a pin on the map to view that day.",
+        legendStop: "Stop",
+        legendFerry: "Ferry",
+        addDay: "Day",
+        addTipTitle: "Add a local tip or note",
+        saveBtn: "Save",
+        totalSpent: "Total Spent",
+        perPerson: "Per Person (÷4)",
+        newExpense: "New Expense (in NZD)",
+        addExpenseBtn: "+ Add Expense",
+        tabItinerary: "Itinerary",
+        tabTips: "Lisa's Tips",
+        tabExpenses: "Expenses",
+        tabChecklist: "Checklist",
+        editDayTitle: "Edit Stop",
+        newDayTitle: "New Stop",
+        fieldDate: "Date (e.g. 12 Mar - Fri)",
+        fieldType: "Stop Type",
+        fieldRoute: "Route / Title",
+        fieldLocation: "Map Location",
+        fieldAccommodation: "Accommodation / Stay",
+        fieldNotes: "Times, Check-in & Notes",
+        saveChanges: "Save Changes",
+        deleteBtn: "Delete",
+        editBtn: "Edit",
+        mapsBtn: "Maps",
+        localTip: "Local Tip",
+        paidBy: "Paid by",
+        settled: "Everyone is settled up!",
+        owes: "owes",
+        to: "to",
+        searchPlaceholder: "Search stop, city or note..."
+      }
+    };
+
+    async function initSync() {
+      const badge = document.getElementById("sync-badge");
+      try {
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        try { await enableIndexedDbPersistence(db); } catch (e) {}
+        tripDocRef = doc(db, "trips", "nz-2027-main");
+
+        onSnapshot(tripDocRef, (snap) => {
+          if (snap.exists()) {
+            appState = { ...appState, ...snap.data() };
+            renderAll();
+          } else {
+            saveState();
+          }
+          badge.textContent = "Live Sync 🟢";
+          badge.className = "text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30";
+        }, (err) => {
+          console.error("Firestore read error:", err);
+          badge.textContent = "Attiva Firestore ⚠️";
+        });
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        renderAll();
+      }
+    }
+
+    async function saveState() {
+      localStorage.setItem("nz_trip_state_v1", JSON.stringify(appState));
+      renderAll();
+      if (tripDocRef) {
+        try {
+          await setDoc(tripDocRef, appState);
+        } catch (e) {
+          console.error("Errore salvataggio cloud:", e);
+        }
+      }
+    }
+
+    function initMap() {
+      map = L.map("map", { zoomControl: false }).setView([-41.2, 173.5], 5);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 18,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(map);
+      mapLayerGroup = L.layerGroup().addTo(map);
+      updateMapMarkers();
+    }
+
+    function updateMapMarkers() {
+      if (!map || !mapLayerGroup) return;
+      mapLayerGroup.clearLayers();
+      const coords = [];
+
+      appState.days.forEach((day, idx) => {
+        if (day.lat && day.lng) {
+          const point = [Number(day.lat), Number(day.lng)];
+          coords.push(point);
+          const extraClass = day.type === "ferry" ? "ferry" : (day.type === "easter" ? "easter" : "");
+          const icon = L.divIcon({
+            className: "",
+            html: `<div class="custom-marker ${extraClass}" style="width:24px;height:24px;">${idx + 1}</div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          });
+          const marker = L.marker(point, { icon }).addTo(mapLayerGroup);
+          marker.bindPopup(`
+            <div style="min-width:160px">
+              <div style="font-size:11px;color:#065f46;font-weight:700">${day.date}</div>
+              <div style="font-weight:700;font-size:13px;margin:2px 0">${day.title}</div>
+              <div style="font-size:11px;color:#475569">${day.notes || ""}</div>
+            </div>
+          `);
+        }
+      });
+
+      if (coords.length > 1) {
+        L.polyline(coords, { color: "#065f46", weight: 3, opacity: 0.75, dashArray: "6, 6" }).addTo(mapLayerGroup);
+      }
+    }
+
+    window.fitMapBounds = () => {
+      const pts = appState.days.filter(d => d.lat && d.lng).map(d => [Number(d.lat), Number(d.lng)]);
+      if (pts.length > 0 && map) map.fitBounds(pts, { padding: [25, 25] });
+    };
+
+    function renderAll() {
+      applyTranslations();
+      renderItinerary();
+      updateMapMarkers();
+      renderTips();
+      renderExpenses();
+      renderChecklist();
+    }
+
+    function applyTranslations() {
+      const t = I18N[currentLang];
+      document.getElementById("lang-flag").textContent = currentLang === "it" ? "🇮🇹" : "🇳🇿";
+      document.getElementById("lang-code").textContent = currentLang.toUpperCase();
+      document.getElementById("search-days").placeholder = t.searchPlaceholder;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (t[key]) el.textContent = t[key];
+      });
+    }
+
+    window.toggleLanguage = () => {
+      currentLang = currentLang === "it" ? "en" : "it";
+      localStorage.setItem("nz_lang", currentLang);
+      renderAll();
+    };
+
+    window.renderItinerary = () => {
+      const list = document.getElementById("itinerary-list");
+      const query = document.getElementById("search-days").value.toLowerCase();
+      const t = I18N[currentLang];
+
+      list.innerHTML = appState.days.map((day, idx) => {
+        if (query && !`${day.date} ${day.title} ${day.location} ${day.notes} ${day.accommodation}`.toLowerCase().includes(query)) {
+          return "";
+        }
+        const badgeStyle = day.type === "ferry"
+          ? "bg-sky-100 text-sky-800 border-sky-200"
+          : day.type === "easter"
+          ? "bg-amber-100 text-amber-800 border-amber-200"
+          : "bg-emerald-100 text-emerald-800 border-emerald-200";
+
+        const icon = day.type === "ferry" ? "⛴️" : day.type === "easter" ? "🐣" : "🚗";
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(day.location + " New Zealand")}`;
+
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border ${day.done ? "border-emerald-300 opacity-75" : "border-slate-200"} transition">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="w-6 h-6 rounded-full bg-emerald-900 text-white text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border ${badgeStyle}">${icon} ${day.date}</span>
+                ${day.location ? `<span class="text-xs text-slate-400 font-medium">📍 ${day.location}</span>` : ""}
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="moveDay(${idx}, -1)" class="p-1 text-slate-400 hover:text-slate-700 text-xs">▲</button>
+                <button onclick="moveDay(${idx}, 1)" class="p-1 text-slate-400 hover:text-slate-700 text-xs">▼</button>
+                <input type="checkbox" ${day.done ? "checked" : ""} onchange="toggleDayDone('${day.id}')" class="w-4 h-4 accent-emerald-700 rounded cursor-pointer ml-1" />
+              </div>
+            </div>
+
+            <h3 class="font-bold text-base text-slate-900 mt-2 ${day.done ? "line-through text-slate-400" : ""}">${day.title}</h3>
+            ${day.notes ? `<p class="text-sm text-slate-600 mt-1 leading-relaxed">${day.notes}</p>` : ""}
+            ${day.accommodation ? `<p class="text-xs text-emerald-800 font-medium mt-2 bg-emerald-50 inline-block px-2.5 py-1 rounded-lg">🛏️ ${day.accommodation}</p>` : ""}
+
+            <div class="flex items-center justify-end gap-2 mt-3 pt-2.5 border-t border-slate-100">
+              <a href="${mapsUrl}" target="_blank" class="text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 px-3 py-1.5 rounded-lg">📍 ${t.mapsBtn}</a>
+              <button onclick="openDayModal('${day.id}')" class="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg">✏️ ${t.editBtn}</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    };
+
+    window.toggleDayDone = (id) => {
+      const d = appState.days.find(x => x.id === id);
+      if (d) { d.done = !d.done; saveState(); }
+    };
+
+    window.moveDay = (index, dir) => {
+      const target = index + dir;
+      if (target < 0 || target >= appState.days.length) return;
+      const temp = appState.days[index];
+      appState.days[index] = appState.days[target];
+      appState.days[target] = temp;
+      saveState();
+    };
+
+    window.openDayModal = (id = null) => {
+      const modal = document.getElementById("day-modal");
+      const t = I18N[currentLang];
+      document.getElementById("modal-title").textContent = id ? t.editDayTitle : t.newDayTitle;
+      document.getElementById("delete-day-btn").style.display = id ? "block" : "none";
+
+      if (id) {
+        const d = appState.days.find(x => x.id === id);
+        document.getElementById("edit-id").value = d.id;
+        document.getElementById("edit-date").value = d.date;
+        document.getElementById("edit-type").value = d.type || "drive";
+        document.getElementById("edit-title").value = d.title;
+        document.getElementById("edit-location").value = d.location || "";
+        document.getElementById("edit-accommodation").value = d.accommodation || "";
+        document.getElementById("edit-lat").value = d.lat || "";
+        document.getElementById("edit-lng").value = d.lng || "";
+        document.getElementById("edit-notes").value = d.notes || "";
+      } else {
+        document.getElementById("edit-id").value = "";
+        document.getElementById("edit-date").value = "";
+        document.getElementById("edit-type").value = "drive";
+        document.getElementById("edit-title").value = "";
+        document.getElementById("edit-location").value = "";
+        document.getElementById("edit-accommodation").value = "";
+        document.getElementById("edit-lat").value = -41.2865;
+        document.getElementById("edit-lng").value = 174.7762;
+        document.getElementById("edit-notes").value = "";
+      }
+      modal.classList.remove("hidden");
+    };
+
+    window.closeDayModal = () => document.getElementById("day-modal").classList.add("hidden");
+
+    window.autoFillCoords = () => {
+      const loc = document.getElementById("edit-location").value.trim().toLowerCase();
+      for (const [key, coords] of Object.entries(NZ_COORDS)) {
+        if (loc.includes(key)) {
+          document.getElementById("edit-lat").value = coords[0];
+          document.getElementById("edit-lng").value = coords[1];
+          break;
+        }
+      }
+    };
+
+    window.saveDay = () => {
+      const id = document.getElementById("edit-id").value;
+      const dayData = {
+        id: id || "d_" + Date.now(),
+        date: document.getElementById("edit-date").value || "Nuova data",
+        type: document.getElementById("edit-type").value,
+        title: document.getElementById("edit-title").value || "Tappa",
+        location: document.getElementById("edit-location").value,
+        accommodation: document.getElementById("edit-accommodation").value,
+        lat: parseFloat(document.getElementById("edit-lat").value) || null,
+        lng: parseFloat(document.getElementById("edit-lng").value) || null,
+        notes: document.getElementById("edit-notes").value,
+        done: false
+      };
+
+      if (id) {
+        const idx = appState.days.findIndex(x => x.id === id);
+        if (idx !== -1) {
+          dayData.done = appState.days[idx].done;
+          appState.days[idx] = dayData;
+        }
+      } else {
+        appState.days.push(dayData);
+      }
+      closeDayModal();
+      saveState();
+    };
+
+    window.deleteCurrentDay = () => {
+      const id = document.getElementById("edit-id").value;
+      appState.days = appState.days.filter(x => x.id !== id);
+      closeDayModal();
+      saveState();
+    };
+
+    window.addTip = () => {
+      const text = document.getElementById("tip-text").value.trim();
+      if (!text) return;
+      appState.tips.unshift({
+        id: "t_" + Date.now(),
+        author: currentUser,
+        category: document.getElementById("tip-category").value,
+        place: document.getElementById("tip-place").value.trim() || "NZ",
+        text
+      });
+      document.getElementById("tip-text").value = "";
+      document.getElementById("tip-place").value = "";
+      saveState();
+    };
+
+    window.deleteTip = (id) => {
+      appState.tips = appState.tips.filter(x => x.id !== id);
+      saveState();
+    };
+
+    function renderTips() {
+      const t = I18N[currentLang];
+      const catIcons = { food: "🍽️", scenic: "📸", ferry: "⛴️", easter: "🐣" };
+      document.getElementById("tips-list").innerHTML = appState.tips.map(tip => {
+        const isLisa = tip.author === "Lisa";
+        return `
+          <div class="bg-white p-4 rounded-2xl shadow-sm border ${isLisa ? "border-emerald-400 bg-emerald-50/30" : "border-slate-200"}">
+            <div class="flex justify-between items-center mb-1.5">
+              <div class="flex items-center gap-2">
+                <span>${catIcons[tip.category] || "📌"}</span>
+                <span class="font-bold text-xs text-slate-800">${tip.place}</span>
+                ${isLisa ? `<span class="text-[10px] font-bold bg-emerald-700 text-white px-2 py-0.5 rounded-full">🇳🇿 ${t.localTip} (Lisa)</span>` : `<span class="text-[11px] text-slate-400">by ${tip.author}</span>`}
+              </div>
+              <button onclick="deleteTip('${tip.id}')" class="text-slate-300 hover:text-rose-500 text-sm">✕</button>
+            </div>
+            <p class="text-sm text-slate-700">${tip.text}</p>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.addExpense = () => {
+      const desc = document.getElementById("exp-desc").value.trim();
+      const amount = parseFloat(document.getElementById("exp-amount").value);
+      const payer = document.getElementById("exp-payer").value;
+      if (!desc || isNaN(amount) || amount <= 0) return;
+
+      appState.expenses.unshift({ id: "e_" + Date.now(), desc, amount, payer });
+      document.getElementById("exp-desc").value = "";
+      document.getElementById("exp-amount").value = "";
+      saveState();
+    };
+
+    window.deleteExpense = (id) => {
+      appState.expenses = appState.expenses.filter(x => x.id !== id);
+      saveState();
+    };
+
+    function renderExpenses() {
+      const t = I18N[currentLang];
+      const members = ["Francesca", "Ferdinando", "Davide", "Lisa"];
+      const paid = { Francesca: 0, Ferdinando: 0, Davide: 0, Lisa: 0 };
+      let total = 0;
+
+      appState.expenses.forEach(e => {
+        total += e.amount;
+        if (paid[e.payer] !== undefined) paid[e.payer] += e.amount;
+      });
+
+      const share = total / 4;
+      document.getElementById("total-nzd").textContent = `${total.toFixed(2)} NZD`;
+      document.getElementById("total-eur").textContent = `≈ ${(total * 0.55).toFixed(2)} EUR (1 NZD ≈ 0.55 EUR)`;
+      document.getElementById("per-person-nzd").textContent = `${share.toFixed(2)} NZD`;
+
+      const balances = members.map(name => ({ name, diff: paid[name] - share }));
+      const debtors = balances.filter(b => b.diff < -0.01).sort((a, b) => a.diff - b.diff);
+      const creditors = balances.filter(b => b.diff > 0.01).sort((a, b) => b.diff - a.diff);
+      const settlements = [];
+
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const amt = Math.min(-debtors[i].diff, creditors[j].diff);
+        settlements.push(`<strong>${debtors[i].name}</strong> ${t.owes} <strong>${amt.toFixed(2)} NZD</strong> ${t.to} <strong>${creditors[j].name}</strong>`);
+        debtors[i].diff += amt;
+        creditors[j].diff -= amt;
+        if (Math.abs(debtors[i].diff) < 0.01) i++;
+        if (Math.abs(creditors[j].diff) < 0.01) j++;
+      }
+
+      document.getElementById("settlements-box").innerHTML = settlements.length
+        ? settlements.map(s => `<div>💸 ${s}</div>`).join("")
+        : `<div>✅ ${t.settled}</div>`;
+
+      document.getElementById("expenses-list").innerHTML = appState.expenses.map(e => `
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex justify-between items-center">
+          <div>
+            <div class="font-bold text-sm text-slate-800">${e.desc}</div>
+            <div class="text-xs text-slate-400">${t.paidBy} ${e.payer}</div>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-bold text-emerald-800 text-sm">${e.amount.toFixed(2)} NZD</span>
+            <button onclick="deleteExpense('${e.id}')" class="text-slate-300 hover:text-rose-500">✕</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.addCheckItem = () => {
+      const text = document.getElementById("check-text").value.trim();
+      if (!text) return;
+      appState.checklist.unshift({
+        id: "c_" + Date.now(),
+        text,
+        assignee: document.getElementById("check-assignee").value,
+        done: false
+      });
+      document.getElementById("check-text").value = "";
+      saveState();
+    };
+
+    window.toggleCheck = (id) => {
+      const item = appState.checklist.find(x => x.id === id);
+      if (item) { item.done = !item.done; saveState(); }
+    };
+
+    window.deleteCheck = (id) => {
+      appState.checklist = appState.checklist.filter(x => x.id !== id);
+      saveState();
+    };
+
+    function renderChecklist() {
+      document.getElementById("checklist-items").innerHTML = appState.checklist.map(item => `
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+          <label class="flex items-center gap-3 cursor-pointer flex-1">
+            <input type="checkbox" ${item.done ? "checked" : ""} onchange="toggleCheck('${item.id}')" class="w-4 h-4 accent-emerald-700 rounded" />
+            <span class="text-sm ${item.done ? "line-through text-slate-400" : "text-slate-800 font-medium"}">${item.text}</span>
+          </label>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">${item.assignee}</span>
+            <button onclick="deleteCheck('${item.id}')" class="text-slate-300 hover:text-rose-500 text-sm">✕</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.switchTab = (tab) => {
+      ["itinerary", "tips", "expenses", "checklist"].forEach(name => {
+        document.getElementById(`tab-${name}`).classList.toggle("hidden", name !== tab);
+        const btn = document.getElementById(`nav-${name}`);
+        btn.classList.toggle("text-emerald-700", name === tab);
+        btn.classList.toggle("font-bold", name === tab);
+        btn.classList.toggle("text-slate-400", name !== tab);
+      });
+      if (tab === "itinerary" && map) {
+        setTimeout(() => { map.invalidateSize(); fitMapBounds(); }, 100);
+      }
+    };
+
+    const userSelect = document.getElementById("user-select");
+    userSelect.value = currentUser;
+    userSelect.addEventListener("change", (e) => {
+      currentUser = e.target.value;
+      localStorage.setItem("nz_user", currentUser);
+    });
+
+    initMap();
+    initSync();
+  </script>
+</body>
+</html>
